@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Atendimento Upper</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%230f766e%22/%3E%3Ctext x=%2250%22 y=%2270%22 font-size=%2260%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22Arial%22%3EU%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#1b2430;--mut:#667085;--pri:#0f766e;--pri-tx:#fff;--bd:#d0d5dd;--err:#b42318;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1720;--card:#18222e;--tx:#eef2f6;--mut:#9aa7b5;--pri:#2dd4bf;--pri-tx:#06211e;--bd:#33414f;--err:#f97066}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:20px 16px}
+.wrap{width:100%;max-width:460px}
+.bar{height:6px;background:var(--bd);border-radius:3px;overflow:hidden;margin-bottom:8px}
+.bar i{display:block;height:100%;width:0;background:var(--pri);transition:width .25s}
+.step{font-size:13px;color:var(--mut);margin-bottom:14px}
+.card{background:var(--card);border-radius:16px;padding:22px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+h1{font-size:20px;margin:0 0 4px}
+p.sub{color:var(--mut);margin:0 0 18px;font-size:14px}
+label{display:block;font-weight:600;font-size:14px;margin:16px 0 6px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+textarea{min-height:110px;resize:vertical}
+.opt{display:flex;align-items:center;gap:10px;padding:13px;border:1px solid var(--bd);border-radius:10px;margin-bottom:8px;cursor:pointer;font-weight:500}
+.opt input{width:auto;margin:0}
+.opt.sel{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
+.note{background:var(--bg);border-left:4px solid var(--pri);padding:12px;border-radius:6px;font-size:14px;margin-top:16px}
+.err{color:var(--err);font-size:13px;margin-top:8px;min-height:16px}
+.nav{display:flex;gap:10px;margin-top:18px}
+button{font:inherit;font-weight:600;font-size:16px;padding:13px;border-radius:10px;border:0;cursor:pointer;flex:1}
+button:disabled{opacity:.6}
+.pri{background:var(--pri);color:var(--pri-tx)}
+.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+dl{margin:0}dt{font-size:12px;color:var(--mut);margin-top:10px}dd{margin:2px 0 0;font-weight:600;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar"><i id="bar"></i></div>
+  <div class="step" id="step"></div>
+  <div class="card" id="card"></div>
+</div>
+<script>
+var API = "https://script.google.com/macros/s/AKfycbz0CQ94x_1DYUOFExRLAHFCX4MikqjNNITdb8a4D-A4-MqUgKLJeyPMWufFQ2BUSe__TQ/exec";
+var TEL = ""; // telefone vindo do link (?tel=...), só vale se for um número completo
+(function(){ var m = location.search.match(/[?&]tel=([^&]*)/); var t = m ? decodeURIComponent(m[1]) : ""; if (telOk(t)) TEL = norm(t); })();
+var RID = "S" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2,8).toUpperCase();
+var SOLICITACOES = ["Segunda Via Boleto","Dúvidas","Pagamentos Terceirizados","Alteração Cadastral"];
+var PERFIS = ["Proprietário","Inquilino","Terceiro autorizado","Funcionário","Outros"];
+var FUNC = "Solicitação de funcionário";
+var FLOW_PADRAO = ["p1","p2","p3","fim"], FLOW_FUNC = ["p1","pf","fim"];
+var d = {}, page = 0, flow = FLOW_PADRAO, enviado = false;
+var MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+
+function mesesOpts(){ var h=new Date(), o=[]; for (var i=-3;i<=1;i++){ var x=new Date(h.getFullYear(),h.getMonth()+i,1); o.push(MESES[x.getMonth()]+"/"+x.getFullYear()); } return o; }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+function opts(list,cur,ph){ return '<option value="">'+ph+'</option>'+list.map(function(o){return '<option'+(o===cur?' selected':'')+'>'+esc(o)+'</option>';}).join(''); }
+function norm(t){ t=String(t||"").replace(/\D/g,""); if (t.length===10||t.length===11) t="55"+t; return t; }
+function telOk(t){ t=norm(t); return t.length>=12 && t.length<=13; }
+
+var views = {
+  p1: function(){ return '<h1>Para começar, quem é você?</h1><p class="sub">Para agilizar o atendimento.</p>'
+    +'<label for="nome">Nome do solicitante</label><input id="nome" autocomplete="name" value="'+esc(d.nome)+'">'
+    +'<label for="perfil">Você é</label><select id="perfil">'+opts(PERFIS,d.perfil,"Selecione...")+'</select>'
+    +'<label for="cond">Condomínio</label><input id="cond" autocomplete="off" value="'+esc(d.cond)+'">'
+    +(TEL?'':'<label for="tel">WhatsApp com DDD</label><input id="tel" inputmode="tel" placeholder="(21) 99999-9999" value="'+esc(d.tel)+'">'); },
+  p2: function(){ return '<h1>Sua solicitação</h1><p class="sub">O que você precisa?</p>'
+    +SOLICITACOES.map(function(s){return '<label class="opt'+(d.tipo===s?' sel':'')+'"><input type="radio" name="tipo" value="'+esc(s)+'"'+(d.tipo===s?' checked':'')+'>'+esc(s)+'</label>';}).join(''); },
+  pf: function(){ return '<h1>Sua solicitação</h1><label for="texto">Qual sua solicitação?</label><textarea id="texto">'+esc(d.texto)+'</textarea>'; },
+  p3: function(){
+    var t=d.tipo;
+    if (t==="Segunda Via Boleto") return '<h1>Segunda via do boleto</h1><p class="sub">Informe a unidade e o mês.</p>'
+      +'<label for="bloco">Bloco</label><input id="bloco" value="'+esc(d.bloco)+'">'
+      +'<label for="unidade">Unidade</label><input id="unidade" inputmode="numeric" value="'+esc(d.unidade)+'">'
+      +'<label for="mes">Mês do boleto</label><select id="mes">'+opts(mesesOpts(),d.mes,"Selecione...")+'</select>';
+    if (t==="Dúvidas") return '<h1>Dúvidas</h1><label for="texto">Qual sua dúvida?</label><textarea id="texto">'+esc(d.texto)+'</textarea>';
+    if (t==="Pagamentos Terceirizados") return '<h1>Pagamentos terceirizados</h1><label for="texto">Qual sua solicitação?</label><textarea id="texto">'+esc(d.texto)+'</textarea>';
+    return '<h1>Alteração cadastral</h1>'
+      +'<label for="bloco">Bloco</label><input id="bloco" value="'+esc(d.bloco)+'">'
+      +'<label for="unidade">Unidade</label><input id="unidade" inputmode="numeric" value="'+esc(d.unidade)+'">'
+      +'<div class="note">Por favor, nos encaminhe o RGI atualizado ou a Escritura do Imóvel e aguarde o atendimento.</div>'; },
+  fim: function(){
+    var rows=[["Solicitante",d.nome],["Perfil",d.perfil],["Condomínio",d.cond],["WhatsApp",norm(d.tel||TEL)],["Solicitação",d.tipo]];
+    if (d.bloco!=null) rows.push(["Bloco",d.bloco],["Unidade",d.unidade]);
+    if (d.mes) rows.push(["Mês",d.mes]);
+    if (d.texto) rows.push(["Mensagem",d.texto]);
+    return '<h1>Confirme e envie</h1><p class="sub">Revise os dados antes de enviar.</p><dl>'
+      +rows.map(function(r){return '<dt>'+r[0]+'</dt><dd>'+esc(r[1])+'</dd>';}).join('')+'</dl><div class="err" id="err"></div>'; }
+};
+
+function val(id){ var e=document.getElementById(id); return e?e.value.trim():""; }
+function collect(){
+  var k=flow[page];
+  if (k==="p1"){ d.nome=val("nome"); d.perfil=val("perfil"); d.cond=val("cond"); d.tel=TEL||val("tel");
+    if (d.perfil==="Funcionário"){ flow=FLOW_FUNC; if (d.tipo!==FUNC){ d.tipo=FUNC; delete d.bloco; delete d.unidade; delete d.mes; delete d.texto; } }
+    else { flow=FLOW_PADRAO; if (d.tipo===FUNC){ delete d.tipo; delete d.texto; } } }
+  if (k==="p2"){ var r=document.querySelector('input[name=tipo]:checked'); var n=r?r.value:""; if (n!==d.tipo){ delete d.bloco; delete d.unidade; delete d.mes; delete d.texto; } d.tipo=n; }
+  if (k==="pf"){ d.texto=val("texto"); }
+  if (k==="p3"){ ["bloco","unidade","mes","texto"].forEach(function(f){ if (document.getElementById(f)) d[f]=val(f); }); }
+}
+function valid(){
+  var k=flow[page];
+  if (k==="p1"){ if (!(d.nome&&d.perfil&&d.cond)) return "Preencha todos os campos."; return telOk(d.tel)?"":"Informe o WhatsApp com DDD."; }
+  if (k==="p2") return d.tipo?"":"Escolha uma opção.";
+  if (k==="pf") return d.texto?"":"Escreva sua solicitação.";
+  if (k==="p3"){
+    if (d.tipo==="Segunda Via Boleto") return d.bloco&&d.unidade&&d.mes?"":"Preencha bloco, unidade e mês.";
+    if (d.tipo==="Alteração Cadastral") return d.bloco&&d.unidade?"":"Preencha bloco e unidade.";
+    return d.texto?"":"Escreva sua solicitação.";
+  }
+  return "";
+}
+function concluido(){
+  document.getElementById("bar").style.width="100%";
+  document.getElementById("step").textContent="";
+  var extra = d.tipo==="Alteração Cadastral" ? '<div class="note">Não esqueça de nos encaminhar o RGI atualizado ou a Escritura do Imóvel.</div>' : '';
+  document.getElementById("card").innerHTML='<h1>Solicitação enviada!</h1><p class="sub">Recebemos seu pedido e retornaremos pelo WhatsApp em breve. Já pode fechar esta página.</p>'+extra;
+}
+function render(){
+  var k=flow[page], last=k==="fim";
+  document.getElementById("card").innerHTML=views[k]()+(last?'':'<div class="err" id="err"></div>')
+    +'<div class="nav">'+(page>0?'<button class="sec" id="back">Voltar</button>':'')+'<button class="pri" id="next">'+(last?'Enviar solicitação':'Continuar')+'</button></div>';
+  document.getElementById("bar").style.width=((page+1)/flow.length*100)+"%";
+  document.getElementById("step").textContent="Etapa "+(page+1)+" de "+flow.length;
+  var b=document.getElementById("back"); if (b) b.onclick=function(){ collect(); page--; render(); };
+  document.querySelectorAll('input[name=tipo]').forEach(function(r){ r.onchange=function(){ document.querySelectorAll('.opt').forEach(function(o){o.classList.remove('sel');}); r.parentNode.classList.add('sel'); }; });
+  document.getElementById("next").onclick=function(){
+    if (last){
+      if (enviado) return;
+      var btn=this; btn.disabled=true; btn.textContent="Enviando...";
+      var tm=setTimeout(function(){ btn.disabled=false; btn.textContent="Enviar solicitação"; document.getElementById("err").textContent="O envio está demorando. Aguarde um instante e tente de novo."; },30000);
+      var p={nome:d.nome,perfil:d.perfil,cond:d.cond,tel:norm(d.tel||TEL),tipo:d.tipo,bloco:d.bloco,unidade:d.unidade,mes:d.mes,texto:d.texto};
+      p.rid=RID;
+      function falha(msg){ clearTimeout(tm); btn.disabled=false; btn.textContent="Enviar solicitação"; document.getElementById("err").textContent="Não foi possível enviar. "+String(msg||"Verifique sua internet e tente de novo.").slice(0,160); }
+      fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(p),credentials:"omit",redirect:"follow"})
+        .then(function(r){ return r.json(); })
+        .then(function(res){ if (res && res.ok){ clearTimeout(tm); enviado=true; concluido(); } else falha(res && res.erro); })
+        .catch(function(){ falha(); });
+      return;
+    }
+    collect(); var e=valid(); if (e){ document.getElementById("err").textContent=e; return; }
+    page++; render(); window.scrollTo(0,0);
+  };
+}
+render();
+</script>
+</body>
+</html>
