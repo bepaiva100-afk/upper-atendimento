@@ -51,7 +51,16 @@ var PERFIS = ["Proprietário","Inquilino","Terceiro autorizado","Funcionário","
 var FUNC = "Solicitação de funcionário";
 var FLOW_PADRAO = ["p1","p2","p3","fim"], FLOW_FUNC = ["p1","pf","fim"];
 var d = {}, page = 0, flow = FLOW_PADRAO, enviado = false;
-var arquivos = [], MAX_ARQ = 5, MAX_MB = 15;
+var arquivos = [], MAX_ARQ = 5, MAX_MB = 18;
+// Fotos grandes são reduzidas no próprio aparelho (até 2000 px, JPEG) antes de enviar
+function comprime(f){ return new Promise(function(ok){
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size<1200000) return ok(f);
+  var url=URL.createObjectURL(f), im=new Image();
+  im.onload=function(){ var k=Math.min(1,2000/Math.max(im.width,im.height)), c=document.createElement("canvas");
+    c.width=Math.round(im.width*k); c.height=Math.round(im.height*k); c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(url);
+    c.toBlob(function(b){ if (!b||b.size>=f.size) return ok(f); ok(new File([b], f.name.replace(/\.(png|webp)$/i,".jpg"), {type:"image/jpeg"})); },"image/jpeg",0.82); };
+  im.onerror=function(){ URL.revokeObjectURL(url); ok(f); };
+  im.src=url; }); }
 function tam(b){ return b>1048576 ? (b/1048576).toFixed(1).replace('.',',')+' MB' : Math.max(1,Math.round(b/1024))+' KB'; }
 function anexosHtml(titulo){ return '<div class="files"><label class="add" for="arq">📎 '+titulo+'</label><input type="file" id="arq" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx">'
   +'<div id="lista">'+arquivos.map(function(f,i){ return '<div class="fl"><span>'+esc(f.name)+'</span><small>'+tam(f.size)+'</small><button type="button" data-rm="'+i+'">Remover</button></div>'; }).join('')+'</div>'
@@ -76,19 +85,19 @@ var views = {
   p3: function(){
     var t=d.tipo;
     if (t==="Segunda Via Boleto") return '<h1>Segunda via do boleto</h1><p class="sub">Informe a unidade e o mês.</p>'
-      +'<label for="bloco">Bloco</label><input id="bloco" value="'+esc(d.bloco)+'">'
+      +'<label for="bloco">Bloco <small style="font-weight:400;color:var(--mut)">(se houver)</small></label><input id="bloco" value="'+esc(d.bloco)+'">'
       +'<label for="unidade">Unidade</label><input id="unidade" inputmode="numeric" value="'+esc(d.unidade)+'">'
       +'<label for="mes">Mês do boleto</label><select id="mes">'+opts(mesesOpts(),d.mes,"Selecione...")+'</select>';
     if (t==="Dúvidas") return '<h1>Dúvidas</h1><label for="texto">Qual sua dúvida?</label><textarea id="texto">'+esc(d.texto)+'</textarea>';
     if (t==="Pagamentos Terceirizados") return '<h1>Pagamentos terceirizados</h1><label for="texto">Qual sua solicitação?</label><textarea id="texto">'+esc(d.texto)+'</textarea>';
     return '<h1>Alteração cadastral</h1>'
-      +'<label for="bloco">Bloco</label><input id="bloco" value="'+esc(d.bloco)+'">'
+      +'<label for="bloco">Bloco <small style="font-weight:400;color:var(--mut)">(se houver)</small></label><input id="bloco" value="'+esc(d.bloco)+'">'
       +'<label for="unidade">Unidade</label><input id="unidade" inputmode="numeric" value="'+esc(d.unidade)+'">'
       +'<div class="note">Anexe aqui o RGI atualizado ou a Escritura do Imóvel. Se não tiver agora, pode enviar depois pelo WhatsApp.</div>'
       +anexosHtml('Anexar RGI ou Escritura'); },
   fim: function(){
     var rows=[["Solicitante",d.nome],["Perfil",d.perfil],["Condomínio",d.cond],["WhatsApp",norm(d.tel||TEL)],["Solicitação",d.tipo]];
-    if (d.bloco!=null) rows.push(["Bloco",d.bloco],["Unidade",d.unidade]);
+    if (d.bloco) rows.push(["Bloco",d.bloco]); if (d.unidade!=null) rows.push(["Unidade",d.unidade]);
     if (d.mes) rows.push(["Mês",d.mes]);
     if (d.texto) rows.push(["Mensagem",d.texto]);
     if (arquivos.length) rows.push(["Anexos",arquivos.map(function(f){return f.name;}).join("\n")]);
@@ -112,8 +121,8 @@ function valid(){
   if (k==="p2") return d.tipo?"":"Escolha uma opção.";
   if (k==="pf") return d.texto?"":"Escreva sua solicitação.";
   if (k==="p3"){
-    if (d.tipo==="Segunda Via Boleto") return d.bloco&&d.unidade&&d.mes?"":"Preencha bloco, unidade e mês.";
-    if (d.tipo==="Alteração Cadastral") return d.bloco&&d.unidade?"":"Preencha bloco e unidade.";
+    if (d.tipo==="Segunda Via Boleto") return d.unidade&&d.mes?"":"Preencha a unidade e o mês.";
+    if (d.tipo==="Alteração Cadastral") return d.unidade?"":"Preencha a unidade.";
     return d.texto?"":"Escreva sua solicitação.";
   }
   return "";
@@ -132,13 +141,15 @@ function render(){
   document.getElementById("step").textContent="Etapa "+(page+1)+" de "+flow.length;
   var b=document.getElementById("back"); if (b) b.onclick=function(){ collect(); page--; render(); };
   var fi=document.getElementById("arq");
-  if (fi) fi.onchange=function(){ var er=document.getElementById("err"); er.textContent=""; var novos=[].slice.call(fi.files);
-    for (var j=0;j<novos.length;j++){ var f=novos[j];
-      if (arquivos.length>=MAX_ARQ){ er.textContent="No máximo "+MAX_ARQ+" arquivos."; break; }
-      var tot=arquivos.reduce(function(a,x){return a+x.size;},0)+f.size;
-      if (tot>MAX_MB*1048576){ er.textContent="Os arquivos passam de "+MAX_MB+" MB no total."; break; }
-      arquivos.push(f); }
-    collect(); render(); if (er.textContent){ document.getElementById("err").textContent=er.textContent; } };
+  if (fi) fi.onchange=function(){ var novos=[].slice.call(fi.files); collect();
+    var add=document.querySelector(".files .add"); if (add) add.textContent="Preparando arquivos...";
+    Promise.all(novos.map(comprime)).then(function(lst){ var msg="";
+      for (var j=0;j<lst.length;j++){ var f=lst[j];
+        if (arquivos.length>=MAX_ARQ){ msg="No máximo "+MAX_ARQ+" arquivos."; break; }
+        var tot=arquivos.reduce(function(a,x){return a+x.size;},0)+f.size;
+        if (tot>MAX_MB*1048576){ msg="Os arquivos passam de "+MAX_MB+" MB no total. Se precisar, envie o maior pelo WhatsApp."; break; }
+        arquivos.push(f); }
+      render(); if (msg) document.getElementById("err").textContent=msg; }); };
   document.querySelectorAll('[data-rm]').forEach(function(b){ b.onclick=function(){ collect(); arquivos.splice(+b.getAttribute('data-rm'),1); render(); }; });
   document.querySelectorAll('input[name=tipo]').forEach(function(r){ r.onchange=function(){ document.querySelectorAll('.opt').forEach(function(o){o.classList.remove('sel');}); r.parentNode.classList.add('sel'); }; });
   document.getElementById("next").onclick=function(){
