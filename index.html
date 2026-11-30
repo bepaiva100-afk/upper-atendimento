@@ -25,6 +25,7 @@ textarea{min-height:110px;resize:vertical}
 .opt input{width:auto;margin:0}
 .opt.sel{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
 .note{background:var(--bg);border-left:4px solid var(--pri);padding:12px;border-radius:6px;font-size:14px;margin-top:16px}
+.files{margin-top:16px}.files .add{display:block;text-align:center;padding:13px;border:1px dashed var(--pri);border-radius:10px;color:var(--pri);font-weight:600;cursor:pointer;margin:0}.files input{display:none}.fl{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--bd);border-radius:10px;margin-top:8px;font-size:14px}.fl span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fl small{color:var(--mut)}.fl button{flex:0 0 auto;width:auto;padding:4px 10px;font-size:13px;background:transparent;color:var(--err);border:1px solid var(--bd)}.hint{font-size:12px;color:var(--mut);margin-top:6px}
 .err{color:var(--err);font-size:13px;margin-top:8px;min-height:16px}
 .nav{display:flex;gap:10px;margin-top:18px}
 button{font:inherit;font-weight:600;font-size:16px;padding:13px;border-radius:10px;border:0;cursor:pointer;flex:1}
@@ -50,6 +51,11 @@ var PERFIS = ["Proprietário","Inquilino","Terceiro autorizado","Funcionário","
 var FUNC = "Solicitação de funcionário";
 var FLOW_PADRAO = ["p1","p2","p3","fim"], FLOW_FUNC = ["p1","pf","fim"];
 var d = {}, page = 0, flow = FLOW_PADRAO, enviado = false;
+var arquivos = [], MAX_ARQ = 5, MAX_MB = 15;
+function tam(b){ return b>1048576 ? (b/1048576).toFixed(1).replace('.',',')+' MB' : Math.max(1,Math.round(b/1024))+' KB'; }
+function anexosHtml(titulo){ return '<div class="files"><label class="add" for="arq">📎 '+titulo+'</label><input type="file" id="arq" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx">'
+  +'<div id="lista">'+arquivos.map(function(f,i){ return '<div class="fl"><span>'+esc(f.name)+'</span><small>'+tam(f.size)+'</small><button type="button" data-rm="'+i+'">Remover</button></div>'; }).join('')+'</div>'
+  +'<div class="hint">PDF ou foto. Até '+MAX_ARQ+' arquivos, '+MAX_MB+' MB no total.</div></div>'; }
 var MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 
 function mesesOpts(){ var h=new Date(), o=[]; for (var i=-3;i<=1;i++){ var x=new Date(h.getFullYear(),h.getMonth()+i,1); o.push(MESES[x.getMonth()]+"/"+x.getFullYear()); } return o; }
@@ -66,7 +72,7 @@ var views = {
     +(TEL?'':'<label for="tel">WhatsApp com DDD</label><input id="tel" inputmode="tel" placeholder="(21) 99999-9999" value="'+esc(d.tel)+'">'); },
   p2: function(){ return '<h1>Sua solicitação</h1><p class="sub">O que você precisa?</p>'
     +SOLICITACOES.map(function(s){return '<label class="opt'+(d.tipo===s?' sel':'')+'"><input type="radio" name="tipo" value="'+esc(s)+'"'+(d.tipo===s?' checked':'')+'>'+esc(s)+'</label>';}).join(''); },
-  pf: function(){ return '<h1>Sua solicitação</h1><label for="texto">Qual sua solicitação?</label><textarea id="texto">'+esc(d.texto)+'</textarea>'; },
+  pf: function(){ return '<h1>Sua solicitação</h1><label for="texto">Qual sua solicitação?</label><textarea id="texto">'+esc(d.texto)+'</textarea>'+anexosHtml('Anexar arquivos (opcional)'); },
   p3: function(){
     var t=d.tipo;
     if (t==="Segunda Via Boleto") return '<h1>Segunda via do boleto</h1><p class="sub">Informe a unidade e o mês.</p>'
@@ -78,12 +84,14 @@ var views = {
     return '<h1>Alteração cadastral</h1>'
       +'<label for="bloco">Bloco</label><input id="bloco" value="'+esc(d.bloco)+'">'
       +'<label for="unidade">Unidade</label><input id="unidade" inputmode="numeric" value="'+esc(d.unidade)+'">'
-      +'<div class="note">Por favor, nos encaminhe o RGI atualizado ou a Escritura do Imóvel e aguarde o atendimento.</div>'; },
+      +'<div class="note">Anexe aqui o RGI atualizado ou a Escritura do Imóvel. Se não tiver agora, pode enviar depois pelo WhatsApp.</div>'
+      +anexosHtml('Anexar RGI ou Escritura'); },
   fim: function(){
     var rows=[["Solicitante",d.nome],["Perfil",d.perfil],["Condomínio",d.cond],["WhatsApp",norm(d.tel||TEL)],["Solicitação",d.tipo]];
     if (d.bloco!=null) rows.push(["Bloco",d.bloco],["Unidade",d.unidade]);
     if (d.mes) rows.push(["Mês",d.mes]);
     if (d.texto) rows.push(["Mensagem",d.texto]);
+    if (arquivos.length) rows.push(["Anexos",arquivos.map(function(f){return f.name;}).join("\n")]);
     return '<h1>Confirme e envie</h1><p class="sub">Revise os dados antes de enviar.</p><dl>'
       +rows.map(function(r){return '<dt>'+r[0]+'</dt><dd>'+esc(r[1])+'</dd>';}).join('')+'</dl><div class="err" id="err"></div>'; }
 };
@@ -92,9 +100,9 @@ function val(id){ var e=document.getElementById(id); return e?e.value.trim():"";
 function collect(){
   var k=flow[page];
   if (k==="p1"){ d.nome=val("nome"); d.perfil=val("perfil"); d.cond=val("cond"); d.tel=TEL||val("tel");
-    if (d.perfil==="Funcionário"){ flow=FLOW_FUNC; if (d.tipo!==FUNC){ d.tipo=FUNC; delete d.bloco; delete d.unidade; delete d.mes; delete d.texto; } }
-    else { flow=FLOW_PADRAO; if (d.tipo===FUNC){ delete d.tipo; delete d.texto; } } }
-  if (k==="p2"){ var r=document.querySelector('input[name=tipo]:checked'); var n=r?r.value:""; if (n!==d.tipo){ delete d.bloco; delete d.unidade; delete d.mes; delete d.texto; } d.tipo=n; }
+    if (d.perfil==="Funcionário"){ flow=FLOW_FUNC; if (d.tipo!==FUNC){ d.tipo=FUNC; delete d.bloco; delete d.unidade; delete d.mes; delete d.texto; arquivos=[]; } }
+    else { flow=FLOW_PADRAO; if (d.tipo===FUNC){ delete d.tipo; delete d.texto; arquivos=[]; } } }
+  if (k==="p2"){ var r=document.querySelector('input[name=tipo]:checked'); var n=r?r.value:""; if (n!==d.tipo){ delete d.bloco; delete d.unidade; delete d.mes; delete d.texto; arquivos=[]; } d.tipo=n; }
   if (k==="pf"){ d.texto=val("texto"); }
   if (k==="p3"){ ["bloco","unidade","mes","texto"].forEach(function(f){ if (document.getElementById(f)) d[f]=val(f); }); }
 }
@@ -113,7 +121,7 @@ function valid(){
 function concluido(){
   document.getElementById("bar").style.width="100%";
   document.getElementById("step").textContent="";
-  var extra = d.tipo==="Alteração Cadastral" ? '<div class="note">Não esqueça de nos encaminhar o RGI atualizado ou a Escritura do Imóvel.</div>' : '';
+  var extra = (d.tipo==="Alteração Cadastral" && !arquivos.length) ? '<div class="note">Não esqueça de nos encaminhar o RGI atualizado ou a Escritura do Imóvel.</div>' : '';
   document.getElementById("card").innerHTML='<h1>Solicitação enviada!</h1><p class="sub">Recebemos seu pedido e retornaremos pelo WhatsApp em breve. Já pode fechar esta página.</p>'+extra;
 }
 function render(){
@@ -123,16 +131,28 @@ function render(){
   document.getElementById("bar").style.width=((page+1)/flow.length*100)+"%";
   document.getElementById("step").textContent="Etapa "+(page+1)+" de "+flow.length;
   var b=document.getElementById("back"); if (b) b.onclick=function(){ collect(); page--; render(); };
+  var fi=document.getElementById("arq");
+  if (fi) fi.onchange=function(){ var er=document.getElementById("err"); er.textContent=""; var novos=[].slice.call(fi.files);
+    for (var j=0;j<novos.length;j++){ var f=novos[j];
+      if (arquivos.length>=MAX_ARQ){ er.textContent="No máximo "+MAX_ARQ+" arquivos."; break; }
+      var tot=arquivos.reduce(function(a,x){return a+x.size;},0)+f.size;
+      if (tot>MAX_MB*1048576){ er.textContent="Os arquivos passam de "+MAX_MB+" MB no total."; break; }
+      arquivos.push(f); }
+    collect(); render(); if (er.textContent){ document.getElementById("err").textContent=er.textContent; } };
+  document.querySelectorAll('[data-rm]').forEach(function(b){ b.onclick=function(){ collect(); arquivos.splice(+b.getAttribute('data-rm'),1); render(); }; });
   document.querySelectorAll('input[name=tipo]').forEach(function(r){ r.onchange=function(){ document.querySelectorAll('.opt').forEach(function(o){o.classList.remove('sel');}); r.parentNode.classList.add('sel'); }; });
   document.getElementById("next").onclick=function(){
     if (last){
       if (enviado) return;
       var btn=this; btn.disabled=true; btn.textContent="Enviando...";
-      var tm=setTimeout(function(){ btn.disabled=false; btn.textContent="Enviar solicitação"; document.getElementById("err").textContent="O envio está demorando. Aguarde um instante e tente de novo."; },30000);
+      var tm=setTimeout(function(){ btn.disabled=false; btn.textContent="Enviar solicitação"; document.getElementById("err").textContent="O envio está demorando. Aguarde um instante e tente de novo."; },arquivos.length?120000:30000);
       var p={nome:d.nome,perfil:d.perfil,cond:d.cond,tel:norm(d.tel||TEL),tipo:d.tipo,bloco:d.bloco,unidade:d.unidade,mes:d.mes,texto:d.texto};
       p.rid=RID;
+      function ler(f){ return new Promise(function(ok,ko){ var r=new FileReader(); r.onload=function(){ ok({nome:f.name,tipo:f.type||"application/octet-stream",dados:String(r.result).split(",")[1]||""}); }; r.onerror=ko; r.readAsDataURL(f); }); }
       function falha(msg){ clearTimeout(tm); btn.disabled=false; btn.textContent="Enviar solicitação"; document.getElementById("err").textContent="Não foi possível enviar. "+String(msg||"Verifique sua internet e tente de novo.").slice(0,160); }
-      fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(p),credentials:"omit",redirect:"follow"})
+      if (arquivos.length) btn.textContent="Enviando arquivos...";
+      Promise.all(arquivos.map(ler)).then(function(an){ if (an.length) p.anexos=an;
+        return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(p),credentials:"omit",redirect:"follow"}); })
         .then(function(r){ return r.json(); })
         .then(function(res){ if (res && res.ok){ clearTimeout(tm); enviado=true; concluido(); } else falha(res && res.erro); })
         .catch(function(){ falha(); });
