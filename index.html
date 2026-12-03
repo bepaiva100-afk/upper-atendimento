@@ -51,7 +51,9 @@ var PERFIS = ["Proprietário","Inquilino","Terceiro autorizado","Funcionário","
 var FUNC = "Solicitação de funcionário";
 var FLOW_PADRAO = ["p1","p2","p3","fim"], FLOW_FUNC = ["p1","pf","fim"];
 var d = {}, page = 0, flow = FLOW_PADRAO, enviado = false;
-var arquivos = [], MAX_ARQ = 5, MAX_MB = 18;
+var arquivos = [], MAX_ARQ = 5, MAX_MB = 150; // até 150 MB por arquivo
+// Arquivos pequenos (até 8 MB cada, 15 MB somados) vão junto com o pedido; os maiores vão em partes direto para o Drive
+var LEVE_ARQ = 8*1048576, LEVE_TOT = 15*1048576;
 // Fotos grandes são reduzidas no próprio aparelho (até 2000 px, JPEG) antes de enviar
 function comprime(f){ return new Promise(function(ok){
   if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size<1200000) return ok(f);
@@ -64,7 +66,7 @@ function comprime(f){ return new Promise(function(ok){
 function tam(b){ return b>1048576 ? (b/1048576).toFixed(1).replace('.',',')+' MB' : Math.max(1,Math.round(b/1024))+' KB'; }
 function anexosHtml(titulo){ return '<div class="files"><label class="add" for="arq">📎 '+titulo+'</label><input type="file" id="arq" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx">'
   +'<div id="lista">'+arquivos.map(function(f,i){ return '<div class="fl"><span>'+esc(f.name)+'</span><small>'+tam(f.size)+'</small><button type="button" data-rm="'+i+'">Remover</button></div>'; }).join('')+'</div>'
-  +'<div class="hint">PDF ou foto. Até '+MAX_ARQ+' arquivos, '+MAX_MB+' MB no total.</div></div>'; }
+  +'<div class="hint">PDF ou foto. Até '+MAX_ARQ+' arquivos, '+MAX_MB+' MB cada.</div></div>'; }
 var MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 
 function mesesOpts(){ var h=new Date(), o=[]; for (var i=-3;i<=1;i++){ var x=new Date(h.getFullYear(),h.getMonth()+i,1); o.push(MESES[x.getMonth()]+"/"+x.getFullYear()); } return o; }
@@ -146,8 +148,7 @@ function render(){
     Promise.all(novos.map(comprime)).then(function(lst){ var msg="";
       for (var j=0;j<lst.length;j++){ var f=lst[j];
         if (arquivos.length>=MAX_ARQ){ msg="No máximo "+MAX_ARQ+" arquivos."; break; }
-        var tot=arquivos.reduce(function(a,x){return a+x.size;},0)+f.size;
-        if (tot>MAX_MB*1048576){ msg="Os arquivos passam de "+MAX_MB+" MB no total. Se precisar, envie o maior pelo WhatsApp."; break; }
+        if (f.size>MAX_MB*1048576){ msg="O arquivo \""+f.name+"\" passa de "+MAX_MB+" MB. Se precisar, envie pelo WhatsApp."; continue; }
         arquivos.push(f); }
       render(); if (msg) document.getElementById("err").textContent=msg; }); };
   document.querySelectorAll('[data-rm]').forEach(function(b){ b.onclick=function(){ collect(); arquivos.splice(+b.getAttribute('data-rm'),1); render(); }; });
@@ -156,17 +157,40 @@ function render(){
     if (last){
       if (enviado) return;
       var btn=this; btn.disabled=true; btn.textContent="Enviando...";
-      var tm=setTimeout(function(){ btn.disabled=false; btn.textContent="Enviar solicitação"; document.getElementById("err").textContent="O envio está demorando. Aguarde um instante e tente de novo."; },arquivos.length?120000:30000);
+      var tm=null;
       var p={nome:d.nome,perfil:d.perfil,cond:d.cond,tel:norm(d.tel||TEL),tipo:d.tipo,bloco:d.bloco,unidade:d.unidade,mes:d.mes,texto:d.texto};
       p.rid=RID;
       function ler(f){ return new Promise(function(ok,ko){ var r=new FileReader(); r.onload=function(){ ok({nome:f.name,tipo:f.type||"application/octet-stream",dados:String(r.result).split(",")[1]||""}); }; r.onerror=ko; r.readAsDataURL(f); }); }
-      function falha(msg){ clearTimeout(tm); btn.disabled=false; btn.textContent="Enviar solicitação"; document.getElementById("err").textContent="Não foi possível enviar. "+String(msg||"Verifique sua internet e tente de novo.").slice(0,160); }
-      if (arquivos.length) btn.textContent="Enviando arquivos...";
-      Promise.all(arquivos.map(ler)).then(function(an){ if (an.length) p.anexos=an;
-        return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(p),credentials:"omit",redirect:"follow"}); })
-        .then(function(r){ return r.json(); })
-        .then(function(res){ if (res && res.ok){ clearTimeout(tm); enviado=true; concluido(); } else falha(res && res.erro); })
-        .catch(function(){ falha(); });
+      function b64(blob){ return new Promise(function(ok,ko){ var r=new FileReader(); r.onload=function(){ ok(String(r.result).split(",")[1]||""); }; r.onerror=ko; r.readAsDataURL(blob); }); }
+      function falha(msg){ if (tm) clearTimeout(tm); btn.disabled=false; btn.textContent="Enviar solicitação"; document.getElementById("err").textContent="Não foi possível enviar. "+String(msg||"Verifique sua internet e tente de novo.").slice(0,160); }
+      function post(o){ return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o),credentials:"omit",redirect:"follow"})
+        .then(function(r){ return r.json(); }).then(function(res){ if (!res||!res.ok){ var e=new Error((res&&res.erro)||""); e.srv=true; throw e; } return res; }); }
+      function tenta(fn,n){ return fn().catch(function(e){ if (e&&e.srv) throw e; if (n<=1) throw e; return new Promise(function(ok){ setTimeout(ok,2500); }).then(function(){ return tenta(fn,n-1); }); }); }
+      // Separa: os leves vão junto com o pedido; os grandes vão em partes de 8 MB direto para o Drive
+      var leves=[], grandes=[], soma=0;
+      arquivos.forEach(function(f){ if (f.size<=LEVE_ARQ && soma+f.size<=LEVE_TOT){ leves.push(f); soma+=f.size; } else grandes.push(f); });
+      var totG=grandes.reduce(function(a,f){ return a+(f._ok?0:f.size); },0), feito=0;
+      function mostra(){ btn.textContent="Enviando arquivos... "+(totG?Math.min(99,Math.floor(feito*100/totG)):99)+"%"; }
+      function sobe(f){
+        if (f._ok) return Promise.resolve();
+        return tenta(function(){ return post({acao:"upload_inicio",rid:RID,nome:f.name,tipo:f.type||"application/octet-stream",tamanho:f.size,
+            tipoSol:d.tipo,cond:d.cond,bloco:d.bloco,unidade:d.unidade,solicitante:d.nome}); },3)
+          .then(function(st){ var parte=st.parte||8388608, ini=0, base=feito;
+            function prox(){ if (ini>=f.size) return Promise.resolve();
+              var fim=Math.min(f.size,ini+parte);
+              return b64(f.slice(ini,fim)).then(function(dados){
+                return tenta(function(){ return post({acao:"upload_parte",token:st.token,inicio:ini,dados:dados}); },3); })
+                .then(function(){ feito=base+fim; ini=fim; mostra(); return prox(); }); }
+            return prox(); })
+          .then(function(){ f._ok=true; }); }
+      if (arquivos.length){ btn.textContent="Enviando arquivos..."; if (grandes.length) mostra(); }
+      grandes.reduce(function(pr,f){ return pr.then(function(){ return sobe(f); }); }, Promise.resolve())
+        .then(function(){ return Promise.all(leves.map(ler)); })
+        .then(function(an){ if (an.length) p.anexos=an; btn.textContent="Enviando...";
+          tm=setTimeout(function(){ btn.disabled=false; btn.textContent="Enviar solicitação"; document.getElementById("err").textContent="O envio está demorando. Aguarde um instante e tente de novo."; },leves.length?120000:30000);
+          return post(p); })
+        .then(function(){ clearTimeout(tm); enviado=true; concluido(); })
+        .catch(function(e){ falha(e&&e.message); });
       return;
     }
     collect(); var e=valid(); if (e){ document.getElementById("err").textContent=e; return; }
