@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admissão Upper</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%230f766e%22/%3E%3Ctext x=%2250%22 y=%2270%22 font-size=%2260%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22Arial%22%3EU%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#1b2430;--mut:#667085;--pri:#0f766e;--pri-tx:#fff;--bd:#d0d5dd;--err:#b42318;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1720;--card:#18222e;--tx:#eef2f6;--mut:#9aa7b5;--pri:#2dd4bf;--pri-tx:#06211e;--bd:#33414f;--err:#f97066}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:20px 16px}
+.wrap{width:100%;max-width:460px}
+.bar{height:6px;background:var(--bd);border-radius:3px;overflow:hidden;margin-bottom:8px}
+.bar i{display:block;height:100%;width:0;background:var(--pri);transition:width .25s}
+.step{font-size:13px;color:var(--mut);margin-bottom:14px}
+.card{background:var(--card);border-radius:16px;padding:22px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+h1{font-size:20px;margin:0 0 4px}
+p.sub{color:var(--mut);margin:0 0 18px;font-size:14px}
+label{display:block;font-weight:600;font-size:14px;margin:16px 0 6px}
+label small,.doc small.op{font-weight:400;color:var(--mut)}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+.opt{display:flex;align-items:center;gap:10px;padding:13px;border:1px solid var(--bd);border-radius:10px;margin-bottom:8px;cursor:pointer;font-weight:500}
+.opt input{width:auto;margin:0}
+.opt.sel{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
+.note{background:var(--bg);border-left:4px solid var(--pri);padding:12px;border-radius:6px;font-size:14px;margin-top:16px}
+.doc{border:1px solid var(--bd);border-radius:12px;padding:12px;margin-top:10px}
+.doc.ok{border-color:var(--pri)}
+.doc .t{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.doc .t span{flex:1}
+.doc .t .chk{color:var(--pri);font-size:16px}
+.doc .h{font-size:12px;color:var(--mut);margin-top:3px}
+.doc .add{display:block;text-align:center;padding:10px;border:1px dashed var(--pri);border-radius:10px;color:var(--pri);font-weight:600;cursor:pointer;margin:10px 0 0;font-size:14px}
+.doc input[type=file]{display:none}
+.fl{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--bd);border-radius:10px;margin-top:8px;font-size:13px}
+.fl span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fl small{color:var(--mut)}
+.fl button{flex:0 0 auto;width:auto;padding:4px 10px;font-size:13px;background:transparent;color:var(--err);border:1px solid var(--bd)}
+.hint{font-size:12px;color:var(--mut);margin-top:10px}
+.err{color:var(--err);font-size:13px;margin-top:8px;min-height:16px}
+.nav{display:flex;gap:10px;margin-top:18px}
+button{font:inherit;font-weight:600;font-size:16px;padding:13px;border-radius:10px;border:0;cursor:pointer;flex:1}
+button:disabled{opacity:.6}
+.pri{background:var(--pri);color:var(--pri-tx)}
+.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+.row{display:flex;gap:10px}.row>div{flex:1}
+dl{margin:0}dt{font-size:12px;color:var(--mut);margin-top:10px}dd{margin:2px 0 0;font-weight:600;white-space:pre-wrap}
+h2{font-size:15px;margin:20px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar"><i id="bar"></i></div>
+  <div class="step" id="step"></div>
+  <div class="card" id="card"></div>
+</div>
+<script>
+var API = "https://script.google.com/macros/s/AKfycbz0CQ94x_1DYUOFExRLAHFCX4MikqjNNITdb8a4D-A4-MqUgKLJeyPMWufFQ2BUSe__TQ/exec";
+var RID = "A" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2,8).toUpperCase();
+var MAX_POR_DOC = 4, MAX_TOTAL = 30, MAX_MB = 150;
+// Documentos do checklist de admissão. req = obrigatório
+var DOCS = {
+  pessoais: [
+    {k:"rg", n:"RG", req:true, h:"Frente e verso."},
+    {k:"titulo", n:"Título de Eleitor", req:true},
+    {k:"resid", n:"Comprovante de Residência Atual", req:true, h:"Conta de luz, água, gás ou telefone recente."},
+    {k:"reserv", n:"Certificado de Reservista / Dispensa Militar", req:false, h:"Obrigatório para homens."},
+    {k:"ctps", n:"CTPS digital", req:true, h:"Print ou PDF da Carteira de Trabalho Digital."},
+    {k:"pis", n:"PIS", req:true},
+    {k:"aso", n:"Atestado de Exame Médico Admissional (ASO)", req:false, h:"Se ainda não fez o exame, deixe em branco e envie depois."}
+  ],
+  filhos: [
+    {k:"certf", n:"Certidão de Nascimento e CPF dos filhos", req:true},
+    {k:"vacf", n:"Carteira de Vacinação dos filhos", req:true},
+    {k:"escf", n:"Comprovante Escolar dos filhos", req:false, h:"Dos filhos que já estão na escola."}
+  ]
+};
+var BANCOS_TIPO = ["Conta corrente","Conta poupança","Conta salário"];
+var CARTOES = ["RioCard","Jaé","Não tenho cartão"];
+var FLOW = ["p1","p2","p3","p4","fim"];
+var d = {}, page = 0, arq = {}, enviado = false;
+
+function comprime(f){ return new Promise(function(ok){
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size<1200000) return ok(f);
+  var url=URL.createObjectURL(f), im=new Image();
+  im.onload=function(){ var k=Math.min(1,2000/Math.max(im.width,im.height)), c=document.createElement("canvas");
+    c.width=Math.round(im.width*k); c.height=Math.round(im.height*k); c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(url);
+    c.toBlob(function(b){ if (!b||b.size>=f.size) return ok(f); ok(new File([b], f.name.replace(/\.(png|webp)$/i,".jpg"), {type:"image/jpeg"})); },"image/jpeg",0.82); };
+  im.onerror=function(){ URL.revokeObjectURL(url); ok(f); };
+  im.src=url; }); }
+function tam(b){ return b>1048576 ? (b/1048576).toFixed(1).replace('.',',')+' MB' : Math.max(1,Math.round(b/1024))+' KB'; }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+function opts(list,cur,ph){ return '<option value="">'+ph+'</option>'+list.map(function(o){return '<option'+(o===cur?' selected':'')+'>'+esc(o)+'</option>';}).join(''); }
+function norm(t){ t=String(t||"").replace(/\D/g,""); if (t.length===10||t.length===11) t="55"+t; return t; }
+function telOk(t){ t=norm(t); return t.length>=12 && t.length<=13; }
+function cpfOk(c){ c=String(c||"").replace(/\D/g,""); if (c.length!==11||/^(\d)\1+$/.test(c)) return false;
+  for (var t=9;t<11;t++){ var s=0; for (var i=0;i<t;i++) s+=+c[i]*(t+1-i); if (((s*10)%11)%10!==+c[t]) return false; } return true; }
+function cpfFmt(c){ c=String(c||"").replace(/\D/g,""); return c.length===11?c.slice(0,3)+"."+c.slice(3,6)+"."+c.slice(6,9)+"-"+c.slice(9):c; }
+function emailOk(e){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); }
+function dataBR(v){ var m=String(v||"").match(/^(\d{4})-(\d{2})-(\d{2})$/); return m?m[3]+"/"+m[2]+"/"+m[1]:v; }
+function total(){ var n=0; for (var k in arq) n+=arq[k].length; return n; }
+function inp(id,rot,extra,ph){ return '<label for="'+id+'">'+rot+'</label><input id="'+id+'" value="'+esc(d[id])+'"'+(extra||'')+(ph?' placeholder="'+ph+'"':'')+'>'; }
+function docHtml(x){ var l=arq[x.k]||[];
+  return '<div class="doc'+(l.length?' ok':'')+'"><div class="t"><span>'+esc(x.n)+(x.req?'':' <small class="op">(se houver)</small>')+'</span>'+(l.length?'<b class="chk">✓</b>':'')+'</div>'
+    +(x.h?'<div class="h">'+esc(x.h)+'</div>':'')
+    +l.map(function(f,i){ return '<div class="fl"><span>'+esc(f.name)+'</span><small>'+tam(f.size)+'</small><button type="button" data-rm="'+x.k+':'+i+'">Remover</button></div>'; }).join('')
+    +(l.length<MAX_POR_DOC?'<label class="add" for="f_'+x.k+'">📎 '+(l.length?'Adicionar outra foto/arquivo':'Anexar')+'</label><input type="file" id="f_'+x.k+'" data-doc="'+x.k+'" multiple accept="image/*,application/pdf">':'')
+    +'</div>'; }
+
+var views = {
+  p1: function(){ return '<h1>Bem-vindo(a) à Upper!</h1><p class="sub">Vamos fazer o seu cadastro de admissão. Comece pelos seus dados.</p>'
+    +inp("nome","Nome completo",' autocomplete="name"')
+    +inp("cpf","CPF",' inputmode="numeric" autocomplete="off" maxlength="14"',"000.000.000-00")
+    +inp("cond","Condomínio onde vai trabalhar",' autocomplete="off"')
+    +'<label for="adm">Data de admissão</label><input id="adm" type="date" value="'+esc(d.adm)+'">'
+    +inp("tel","WhatsApp com DDD",' inputmode="tel" autocomplete="tel"',"(21) 99999-9999")
+    +inp("email","E-mail",' type="email" inputmode="email" autocomplete="email"',"seuemail@exemplo.com"); },
+  p2: function(){ return '<h1>Seus documentos</h1><p class="sub">Tire uma foto legível de cada documento ou anexe o PDF.</p>'
+    +DOCS.pessoais.map(docHtml).join('')+'<div class="hint">PDF ou foto. Até '+MAX_POR_DOC+' arquivos por documento.</div>'; },
+  p3: function(){ return '<h1>Filhos</h1><label>Você tem filhos menores de 14 anos?</label>'
+    +["Sim","Não"].map(function(s){ return '<label class="opt'+(d.filhos===s?' sel':'')+'"><input type="radio" name="filhos" value="'+s+'"'+(d.filhos===s?' checked':'')+'>'+s+'</label>'; }).join('')
+    +(d.filhos==="Sim"?'<p class="sub" style="margin:14px 0 0">Envie os documentos de cada filho menor de 14 anos.</p>'+DOCS.filhos.map(docHtml).join(''):''); },
+  p4: function(){ return '<h1>Dados bancários e transporte</h1><p class="sub">Para o pagamento do salário e do vale-transporte.</p>'
+    +inp("banco","Banco",' autocomplete="off"',"Ex.: Itaú, Caixa, Nubank")
+    +'<div class="row"><div>'+inp("agencia","Agência",' inputmode="numeric"')+'</div><div>'+inp("conta","Conta com dígito",' inputmode="numeric"')+'</div></div>'
+    +'<label for="tconta">Tipo de conta</label><select id="tconta">'+opts(BANCOS_TIPO,d.tconta,"Selecione...")+'</select>'
+    +inp("pix","Chave Pix",' autocomplete="off"',"CPF, e-mail, telefone ou chave aleatória")
+    +'<label for="cartao">Cartão de transporte</label><select id="cartao">'+opts(CARTOES,d.cartao,"Selecione...")+'</select>'
+    +(d.cartao&&d.cartao!=="Não tenho cartão"?inp("ncartao","Número do cartão "+esc(d.cartao),' inputmode="numeric"'):''); },
+  fim: function(){
+    var rows=campos();
+    var docs=lista().map(function(x){ return x.n+": "+((arq[x.k]||[]).length?(arq[x.k].length+" arquivo(s)"):"não enviado"); });
+    return '<h1>Confirme e envie</h1><p class="sub">Revise os dados antes de enviar.</p><dl>'
+      +rows.map(function(r){return '<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>';}).join('')
+      +'<dt>Documentos</dt><dd>'+esc(docs.join("\n"))+'</dd></dl><div class="err" id="err"></div>'; }
+};
+function lista(){ return DOCS.pessoais.concat(d.filhos==="Sim"?DOCS.filhos:[]); }
+function campos(){
+  var r=[["Nome",d.nome],["CPF",cpfFmt(d.cpf)],["Condomínio",d.cond],["Data de admissão",dataBR(d.adm)],["WhatsApp",norm(d.tel)],["E-mail",d.email],
+    ["Filhos menores de 14 anos",d.filhos],["Banco",d.banco],["Agência",d.agencia],["Conta",d.conta],["Tipo de conta",d.tconta],["Chave Pix",d.pix],
+    ["Cartão de transporte",d.cartao]];
+  if (d.cartao&&d.cartao!=="Não tenho cartão") r.push(["Número do cartão",d.ncartao]);
+  return r; }
+
+function val(id){ var e=document.getElementById(id); return e?e.value.trim():""; }
+function collect(){
+  var k=FLOW[page];
+  if (k==="p1") ["nome","cpf","cond","adm","tel","email"].forEach(function(f){ d[f]=val(f); });
+  if (k==="p3"){ var r=document.querySelector('input[name=filhos]:checked'); d.filhos=r?r.value:""; }
+  if (k==="p4") ["banco","agencia","conta","tconta","pix","cartao","ncartao"].forEach(function(f){ if (document.getElementById(f)) d[f]=val(f); });
+}
+function faltaDoc(lst){ var f=lst.filter(function(x){ return x.req && !(arq[x.k]||[]).length; }); return f.length?"Falta anexar: "+f.map(function(x){return x.n;}).join(", ")+".":""; }
+function valid(){
+  var k=FLOW[page];
+  if (k==="p1"){ if (!(d.nome&&d.cpf&&d.cond&&d.adm&&d.tel&&d.email)) return "Preencha todos os campos.";
+    if (!cpfOk(d.cpf)) return "CPF inválido. Confira os números.";
+    if (!telOk(d.tel)) return "Informe o WhatsApp com DDD."; return emailOk(d.email)?"":"Informe um e-mail válido."; }
+  if (k==="p2") return faltaDoc(DOCS.pessoais);
+  if (k==="p3"){ if (!d.filhos) return "Escolha uma opção."; return d.filhos==="Sim"?faltaDoc(DOCS.filhos):""; }
+  if (k==="p4"){ if (!(d.banco&&d.agencia&&d.conta&&d.tconta&&d.pix&&d.cartao)) return "Preencha todos os campos.";
+    if (d.cartao!=="Não tenho cartão"&&!d.ncartao) return "Informe o número do cartão."; }
+  return "";
+}
+function concluido(){
+  document.getElementById("bar").style.width="100%";
+  document.getElementById("step").textContent="";
+  var pend=lista().filter(function(x){ return !(arq[x.k]||[]).length; });
+  document.getElementById("card").innerHTML='<h1>Cadastro enviado!</h1><p class="sub">Recebemos seus dados e documentos. O Departamento Pessoal da Upper vai falar com você pelo WhatsApp se precisar de algo. Já pode fechar esta página.</p>'
+    +(pend.length?'<div class="note">Não esqueça de enviar depois: '+esc(pend.map(function(x){return x.n;}).join(", "))+'.</div>':'');
+}
+function render(){
+  var k=FLOW[page], last=k==="fim";
+  document.getElementById("card").innerHTML=views[k]()+(last?'':'<div class="err" id="err"></div>')
+    +'<div class="nav">'+(page>0?'<button class="sec" id="back">Voltar</button>':'')+'<button class="pri" id="next">'+(last?'Enviar cadastro':'Continuar')+'</button></div>';
+  document.getElementById("bar").style.width=((page+1)/FLOW.length*100)+"%";
+  document.getElementById("step").textContent="Etapa "+(page+1)+" de "+FLOW.length;
+  var b=document.getElementById("back"); if (b) b.onclick=function(){ collect(); page--; render(); window.scrollTo(0,0); };
+  document.querySelectorAll('input[type=file]').forEach(function(fi){ fi.onchange=function(){
+    var dk=fi.getAttribute("data-doc"), novos=[].slice.call(fi.files); collect();
+    var add=fi.previousElementSibling; if (add) add.textContent="Preparando arquivos...";
+    var y=window.scrollY;
+    Promise.all(novos.map(comprime)).then(function(lst){ var msg="", l=arq[dk]=arq[dk]||[];
+      for (var j=0;j<lst.length;j++){ var f=lst[j];
+        if (l.length>=MAX_POR_DOC){ msg="No máximo "+MAX_POR_DOC+" arquivos por documento."; break; }
+        if (total()>=MAX_TOTAL){ msg="No máximo "+MAX_TOTAL+" arquivos no total."; break; }
+        if (f.size>MAX_MB*1048576){ msg="O arquivo \""+f.name+"\" passa de "+MAX_MB+" MB."; continue; }
+        l.push(f); }
+      render(); window.scrollTo(0,y); if (msg) document.getElementById("err").textContent=msg; }); }; });
+  document.querySelectorAll('[data-rm]').forEach(function(bt){ bt.onclick=function(){ collect(); var p=bt.getAttribute('data-rm').split(':'); var y=window.scrollY; arq[p[0]].splice(+p[1],1); render(); window.scrollTo(0,y); }; });
+  document.querySelectorAll('input[name=filhos]').forEach(function(r){ r.onchange=function(){ collect(); render(); }; });
+  var ca=document.getElementById("cartao"); if (ca) ca.onchange=function(){ collect(); render(); };
+  document.getElementById("next").onclick=function(){
+    if (last) return envia(this);
+    collect(); var e=valid(); if (e){ document.getElementById("err").textContent=e; return; }
+    page++; render(); window.scrollTo(0,0);
+  };
+}
+
+function envia(btn){
+  if (enviado) return;
+  btn.disabled=true; btn.textContent="Enviando...";
+  function b64(blob){ return new Promise(function(ok,ko){ var r=new FileReader(); r.onload=function(){ ok(String(r.result).split(",")[1]||""); }; r.onerror=ko; r.readAsDataURL(blob); }); }
+  function falha(msg){ btn.disabled=false; btn.textContent="Enviar cadastro"; document.getElementById("err").textContent="Não foi possível enviar. "+String(msg||"Verifique sua internet e tente de novo.").slice(0,160); }
+  function post(o){ return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o),credentials:"omit",redirect:"follow"})
+    .then(function(r){ return r.json(); }).then(function(res){ if (!res||!res.ok){ var e=new Error((res&&res.erro)||""); e.srv=true; throw e; } return res; }); }
+  function tenta(fn,n){ return fn().catch(function(e){ if (e&&e.srv) throw e; if (n<=1) throw e; return new Promise(function(ok){ setTimeout(ok,2500); }).then(function(){ return tenta(fn,n-1); }); }); }
+  // Todos os arquivos vão em partes para a pasta do DP no Drive, já com o nome do documento
+  var fila=[];
+  lista().forEach(function(x){ var l=arq[x.k]||[]; l.forEach(function(f,i){
+    var ext=(f.name.match(/\.[A-Za-z0-9]{1,5}$/)||[""])[0].toLowerCase();
+    fila.push({f:f, nome:x.n+(l.length>1?" ("+(i+1)+")":"")+" - "+d.nome+ext}); }); });
+  var totB=fila.reduce(function(a,o){ return a+(o.f._ok?0:o.f.size); },0), feito=0;
+  function mostra(){ btn.textContent="Enviando documentos... "+(totB?Math.min(99,Math.floor(feito*100/totB)):99)+"%"; }
+  function sobe(o){ var f=o.f;
+    if (f._ok) return Promise.resolve();
+    return tenta(function(){ return post({acao:"upload_inicio",rid:RID,nome:o.nome,tipo:f.type||"application/octet-stream",tamanho:f.size,
+        tipoSol:"Admissão",cond:d.cond,solicitante:d.nome}); },3)
+      .then(function(st){ var parte=st.parte||8388608, ini=0, base=feito;
+        function prox(){ if (ini>=f.size) return Promise.resolve();
+          var fim=Math.min(f.size,ini+parte);
+          return b64(f.slice(ini,fim)).then(function(dados){
+            return tenta(function(){ return post({acao:"upload_parte",token:st.token,inicio:ini,dados:dados}); },3); })
+            .then(function(){ feito=base+fim; ini=fim; mostra(); return prox(); }); }
+        return prox(); })
+      .then(function(){ f._ok=true; }); }
+  mostra();
+  var faltam=lista().filter(function(x){ return !(arq[x.k]||[]).length; }).map(function(x){ return x.n; });
+  fila.reduce(function(pr,o){ return pr.then(function(){ return sobe(o); }); }, Promise.resolve())
+    .then(function(){ btn.textContent="Enviando...";
+      return tenta(function(){ return post({tipo:"Admissão",rid:RID,nome:d.nome,cond:d.cond,tel:norm(d.tel),campos:campos(),faltam:faltam}); },2); })
+    .then(function(){ enviado=true; concluido(); })
+    .catch(function(e){ falha(e&&e.message); });
+}
+render();
+</script>
+</body>
+</html>
